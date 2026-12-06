@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>QR出荷・ロケーション管理 (G.I.T.T.)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --ok: #16a34a;
+      --ng: #dc2626;
+      --warn: #d97706;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 0 0 36px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+    }
+    header {
+      background: linear-gradient(135deg, #0b1324, #1e3a5f);
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .brand { font-weight: 800; font-size: 16px; letter-spacing: .03em; }
+    .mode-pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.22);
+      border: 1px solid #60a5fa;
+      color: #bfdbfe;
+    }
+    .mode-pill.c2 {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: #34d399;
+      color: #a7f3d0;
+    }
+    .mode-pill.ext {
+      background: rgba(245, 158, 11, 0.22);
+      border-color: #fbbf24;
+      color: #fde68a;
+    }
+    .container { max-width: 720px; margin: 0 auto; padding: 12px; }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      border-radius: 10px;
+      padding: 12px 6px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      line-height: 1.3;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      border-color: #60a5fa;
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(59, 130, 246, 0.35);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .loc-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 8px 0;
+    }
+    .chip {
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: #cbd5e1;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #fff;
+    }
+    .row-flex {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    input[type="text"] {
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 15px;
+    }
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+      background: var(--primary);
+    }
+    .btn.secondary { background: #334155; }
+    .btn.danger { background: var(--ng); }
+    .btn.ok { background: var(--ok); }
+    .btn.warn { background: var(--warn); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .cam-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      max-height: 360px;
+      background: #020617;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    #camVideo {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform-origin: center center;
+      transition: transform 0.2s ease;
+      display: block;
+    }
+    .reticle {
+      position: absolute;
+      inset: 50% auto auto 50%;
+      width: 58%;
+      height: 58%;
+      max-width: 240px;
+      max-height: 240px;
+      transform: translate(-50%, -50%);
+      border: 3px solid rgba(56, 189, 248, 0.9);
+      border-radius: 14px;
+      box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.35);
+      pointer-events: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .reticle.flash-ok {
+      border-color: #4ade80;
+      box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.35), 0 0 18px rgba(74, 222, 128, 0.9);
+    }
+    .cam-controls {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .cam-controls .btn {
+      padding: 10px 6px;
+      font-size: 13px;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    @media (max-width: 520px) {
+      .cam-controls {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+      }
+      .cam-controls .btn {
+        padding: 12px 8px;
+        font-size: 14px;
+      }
+    }
+    .verify-steps {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .step-box {
+      background: #0f172a;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      min-height: 68px;
+    }
+    .step-box.active { border-color: #38bdf8; }
+    .step-box.filled { border-color: #22c55e; background: rgba(22, 163, 74, 0.12); }
+    .step-label { font-size: 11px; color: var(--muted); font-weight: 700; }
+    .step-val { font-size: 14px; font-weight: 800; word-break: break-all; margin-top: 4px; }
+    .result-banner {
+      border-radius: 12px;
+      padding: 16px 14px;
+      text-align: center;
+      font-size: 18px;
+      font-weight: 800;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      margin-bottom: 12px;
+      transition: background 0.2s;
+    }
+    .result-banner.ok { background: var(--ok); border-color: #4ade80; color: #fff; }
+    .result-banner.ng { background: var(--ng); border-color: #f87171; color: #fff; }
+    .result-banner.busy { background: #1d4ed8; border-color: #60a5fa; color: #fff; }
+    .diag {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+      margin-top: 8px;
+      background: #0f172a;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .hist-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .hist-item:last-child { border-bottom: none; }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge.ok { background: rgba(22, 163, 74, 0.25); color: #86efac; border: 1px solid #22c55e; }
+    .badge.ng { background: rgba(220, 38, 38, 0.25); color: #fca5a5; border: 1px solid #ef4444; }
+    details summary { cursor: pointer; font-size: 13px; color: var(--muted); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">📦 G.I.T.T. QR出荷・ロケーション管理</div>
+    <span id="runtimePill" class="mode-pill">接続判定中...</span>
+  </header>
+
+  <div class="container">
+    <div class="tabs">
+      <button class="tab-btn active" data-mode="SHIP_VERIFY">📦 出荷2回照合<br><small>リスト ↔ 札</small></button>
+      <button class="tab-btn" data-mode="LOCATION">📍 ロケーション<br><small>棚へ格納登録</small></button>
+      <button class="tab-btn" data-mode="SHIP_SINGLE">🚚 単独出荷検品<br><small>1回スキャン</small></button>
+    </div>
+
+    <div id="resultBanner" class="result-banner">カメラを開始してQRを読み取ってください</div>
+
+    <!-- 出荷2回照合ステップ -->
+    <div id="panelVerify" class="card">
+      <div class="verify-steps">
+        <div id="boxQr1" class="step-box active">
+          <div class="step-label">1回目：パッキングリストQR</div>
+          <div id="valQr1" class="step-val">未スキャン</div>
+        </div>
+        <div id="boxQr2" class="step-box">
+          <div class="step-label">2回目：梱包札／現品QR</div>
+          <div id="valQr2" class="step-val">待機中</div>
+        </div>
+      </div>
+      <div class="row-flex">
+        <button id="btnResetVerify" class="btn secondary" style="width:100%;">やり直し（1回目から）</button>
+      </div>
+    </div>
+
+    <!-- ロケーション設定パネル -->
+    <div id="panelLocation" class="card" style="display:none;">
+      <div class="step-label">現在の保管場所・棚番（棚の `LOC:A-1` QRを読むと自動切替）</div>
+      <div class="loc-chips" id="locChips">
+        <button class="chip active" data-loc="A-1">A-1</button>
+        <button class="chip" data-loc="A-2">A-2</button>
+        <button class="chip" data-loc="A-3">A-3</button>
+        <button class="chip" data-loc="B-1">B-1</button>
+        <button class="chip" data-loc="B-2">B-2</button>
+        <button class="chip" data-loc="仮置場">仮置場</button>
+        <button class="chip" data-loc="出荷場">出荷場</button>
+      </div>
+      <div class="row-flex">
+        <input id="inputLocation" type="text" value="A-1" placeholder="棚番を入力または LOC: 読込" style="flex:1;">
+      </div>
+    </div>
+
+    <!-- カメラエリア -->
+    <div class="card">
+      <div class="cam-wrap">
+        <video id="camVideo" playsinline autoplay muted></video>
+        <div id="camReticle" class="reticle"></div>
+      </div>
+
+      <div class="cam-controls">
+        <button id="btnToggleCam" class="btn ok">📷 開始</button>
+        <label class="btn warn">
+          📸 写真読取
+          <input id="fileCapture" type="file" accept="image/*" capture="environment" style="display:none;">
+        </label>
+        <button id="btnZoom" class="btn secondary">🔍 1.0x</button>
+        <button id="btnTorch" class="btn secondary" disabled>🔦 ライト</button>
+      </div>
+
+      <div id="camDiag" class="diag">
+        カメラ待機中。「開始」後、青い枠の中にQRを合わせてください（反応しない環境では「写真読取」も使えます）。
+      </div>
+    </div>
+
+    <!-- 作業者・手入力フォールバック -->
+    <div class="card">
+      <details id="settingsDetails">
+        <summary>⌨️ 作業者名・手入力／接続設定を開く</summary>
+        <div style="margin-top:10px;display:grid;gap:8px;">
+          <input id="inputOperator" type="text" placeholder="作業者名（任意・例：出荷担当）">
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);cursor:pointer;">
+            <input id="chkPrefixFilter" type="checkbox" checked> 業務QR（BOX: / LOC:）のみ読取（無関係なQRの誤読防止）
+          </label>
+          <div class="row-flex">
+            <input id="inputManualQr" type="text" placeholder="手入力テスト（例：BOX:00108184:2-1F-1）" style="flex:1;">
+            <button id="btnManualSend" class="btn">送信</button>
+          </div>
+          <div id="extGasPanel" style="display:none;margin-top:6px;padding-top:10px;border-top:1px solid var(--border);gap:8px;">
+            <div class="step-label">🌐 外部Web→GAS接続設定（GitHub Pages切替用／空欄時はC-2 PC直結）</div>
+            <input id="inputExtGasUrl" type="text" placeholder="GAS ウェブアプリURL (https://script.google.com/macros/s/.../exec)">
+            <div class="row-flex">
+              <input id="inputExtToken" type="text" placeholder="合言葉トークン（例：PATT-QR-2026）" style="flex:1;">
+              <button id="btnSaveExtGas" class="btn secondary">接続設定を保存</button>
+            </div>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <!-- 直近履歴 -->
+    <div class="card">
+      <div class="step-label" style="margin-bottom:6px;">直近のスキャン履歴（最新10件）</div>
+      <div id="historyList"><div style="color:var(--muted);font-size:13px;">まだ履歴はありません</div></div>
+    </div>
+  </div>
+
+  <canvas id="scanCanvas" style="display:none;"></canvas>
+
+  <!-- 高速・軽量 QR デコーダ (BarcodeDetector非対応環境 / iPad Safari 用フォールバック) -->
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" crossorigin="anonymous"></script>
+  <script>
+    (function() {
+      const IS_GAS = (typeof google !== 'undefined' && google.script && google.script.run);
+      const runtimePill = document.getElementById('runtimePill');
+      const settingsDetails = document.getElementById('settingsDetails');
+      const extGasPanel = document.getElementById('extGasPanel');
+      const inputExtGasUrl = document.getElementById('inputExtGasUrl');
+      const inputExtToken = document.getElementById('inputExtToken');
+      const btnSaveExtGas = document.getElementById('btnSaveExtGas');
+
+      const resultBanner = document.getElementById('resultBanner');
+      const panelVerify = document.getElementById('panelVerify');
+      const panelLocation = document.getElementById('panelLocation');
+      const boxQr1 = document.getElementById('boxQr1');
+      const boxQr2 = document.getElementById('boxQr2');
+      const valQr1 = document.getElementById('valQr1');
+      const valQr2 = document.getElementById('valQr2');
+      const inputLocation = document.getElementById('inputLocation');
+      const inputOperator = document.getElementById('inputOperator');
+      const inputManualQr = document.getElementById('inputManualQr');
+      const historyList = document.getElementById('historyList');
+      const camVideo = document.getElementById('camVideo');
+      const camReticle = document.getElementById('camReticle');
+      const scanCanvas = document.getElementById('scanCanvas');
+      const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
+      const camDiag = document.getElementById('camDiag');
+      const chkPrefixFilter = document.getElementById('chkPrefixFilter');
+      const btnToggleCam = document.getElementById('btnToggleCam');
+      const btnZoom = document.getElementById('btnZoom');
+      const btnTorch = document.getElementById('btnTorch');
+      const fileCapture = document.getElementById('fileCapture');
+
+      function safeGetStorage(key) {
+        try {
+          return window.localStorage ? (window.localStorage.getItem(key) || '') : '';
+        } catch (e) {
+          return '';
+        }
+      }
+
+      function safeSetStorage(key, val) {
+        try {
+          if (window.localStorage) {
+            if (val) window.localStorage.setItem(key, val);
+            else window.localStorage.removeItem(key);
+          }
+        } catch (e) {}
+      }
+
+      function getExtGasUrl() {
+        return (inputExtGasUrl.value || safeGetStorage('gitt_qr_gas_url') || '').trim();
+      }
+
+      function getExtToken() {
+        return (inputExtToken.value || safeGetStorage('gitt_qr_api_token') || '').trim();
+      }
+
+      function getRuntimeMode() {
+        if (IS_GAS) return 'GAS';
+        if (getExtGasUrl()) return 'EXT_GAS';
+        return 'C2_LOCAL';
+      }
+
+      function updateRuntimeUI() {
+        const mode = getRuntimeMode();
+        runtimePill.className = 'mode-pill';
+        if (mode === 'GAS') {
+          runtimePill.textContent = 'C-3 GAS中継モード';
+        } else if (mode === 'EXT_GAS') {
+          runtimePill.textContent = 'C-3 外部Web→GASモード';
+          runtimePill.classList.add('ext');
+        } else {
+          runtimePill.textContent = 'C-2 PC直結モード';
+          runtimePill.classList.add('c2');
+        }
+      }
+
+      function detectDeviceName() {
+        const ua = navigator.userAgent || '';
+        if (/Pixel/i.test(ua)) return 'Pixel';
+        if (/Android/i.test(ua)) return 'Android';
+        if (/iPhone/i.test(ua)) return 'iPhone';
+        if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
+        return 'PC/Web';
+      }
+
+      inputOperator.value = safeGetStorage('gitt_qr_operator');
+      inputOperator.addEventListener('change', () => {
+        safeSetStorage('gitt_qr_operator', inputOperator.value.trim());
+      });
+
+      if (!IS_GAS) {
+        extGasPanel.style.display = 'grid';
+        try {
+          const sp = new URLSearchParams(window.location.search || '');
+          const qGas = (sp.get('gas') || '').trim();
+          const qTok = (sp.get('token') || '').trim();
+          if (qGas || qTok) {
+            if (qGas) safeSetStorage('gitt_qr_gas_url', qGas);
+            if (qTok) safeSetStorage('gitt_qr_api_token', qTok);
+            sp.delete('gas');
+            sp.delete('token');
+            const qs = sp.toString();
+            const cleanUrl = window.location.pathname + (qs ? '?' + qs : '') + (window.location.hash || '');
+            if (window.history && window.history.replaceState) {
+              window.history.replaceState(null, '', cleanUrl);
+            }
+          }
+        } catch (e) {}
+
+        inputExtGasUrl.value = safeGetStorage('gitt_qr_gas_url');
+        inputExtToken.value = safeGetStorage('gitt_qr_api_token');
+
+        btnSaveExtGas.addEventListener('click', () => {
+          const u = inputExtGasUrl.value.trim();
+          const t = inputExtToken.value.trim();
+          safeSetStorage('gitt_qr_gas_url', u);
+          safeSetStorage('gitt_qr_api_token', t);
+          updateRuntimeUI();
+          setBanner(u ? '外部Web→GAS接続設定を保存しました' : 'C-2 PC直結モードへ切り替えました', 'ok');
+        });
+      }
+
+      updateRuntimeUI();
+
+      let currentMode = 'SHIP_VERIFY';
+      let qr1 = '';
+      let qr2 = '';
+      let qr1CapturedAt = 0;
+      let hwZoomSupported = false;
+      let stream = null;
+      let scanning = false;
+      let scanTimer = null;
+      let detector = null;
+      let zoomLevels = [1.0, 1.5, 2.0];
+      let zoomIdx = 0;
+      let torchOn = false;
+      let lastDecodedText = '';
+      let lastDecodedAt = 0;
+      let sending = false;
+      let resetTimer = null;
+      let audioCtx = null;
+      const history = [];
+
+      if ('BarcodeDetector' in window) {
+        try {
+          detector = new BarcodeDetector({ formats: ['qr_code'] });
+        } catch (e) {
+          detector = null;
+        }
+      }
+
+      function playTone(type) {
+        try {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          if (type === 'ok') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1046, audioCtx.currentTime);
+            osc.frequency.setValueAtTime(1318, audioCtx.currentTime + 0.08);
+            gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.26);
+          } else if (type === 'ng') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(220, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.22, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.45);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.46);
+          } else {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.11);
+          }
+        } catch (e) {}
+      }
+
+      function setBanner(text, cls) {
+        resultBanner.textContent = text;
+        resultBanner.className = 'result-banner' + (cls ? ' ' + cls : '');
+      }
+
+      function setMode(mode) {
+        currentMode = mode;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.mode === mode);
+        });
+        panelVerify.style.display = (mode === 'SHIP_VERIFY') ? 'block' : 'none';
+        panelLocation.style.display = (mode === 'LOCATION') ? 'block' : 'none';
+        resetVerifyState();
+        if (mode === 'LOCATION') {
+          setBanner('棚番「' + (inputLocation.value || '未設定') + '」へ格納する荷物をスキャンしてください', '');
+        } else if (mode === 'SHIP_SINGLE') {
+          setBanner('出荷する梱包のQRをスキャンしてください', '');
+        } else {
+          setBanner('1回目：パッキングリストのQRをスキャンしてください', '');
+        }
+      }
+
+      function resetVerifyState() {
+        if (resetTimer) { clearTimeout(resetTimer); resetTimer = null; }
+        qr1 = '';
+        qr2 = '';
+        qr1CapturedAt = 0;
+        lastDecodedText = '';
+        valQr1.textContent = '未スキャン';
+        valQr2.textContent = '待機中';
+        boxQr1.className = 'step-box active';
+        boxQr2.className = 'step-box';
+      }
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => setMode(btn.dataset.mode));
+      });
+
+      document.getElementById('btnResetVerify').addEventListener('click', () => {
+        resetVerifyState();
+        setBanner('1回目：パッキングリストのQRをスキャンしてください', '');
+      });
+
+      document.querySelectorAll('#locChips .chip').forEach(ch => {
+        ch.addEventListener('click', () => {
+          document.querySelectorAll('#locChips .chip').forEach(x => x.classList.remove('active'));
+          ch.classList.add('active');
+          inputLocation.value = ch.dataset.loc;
+          if (currentMode === 'LOCATION') {
+            setBanner('棚番「' + inputLocation.value + '」へ変更しました。荷物をスキャンしてください', '');
+          }
+        });
+      });
+
+      function addHistoryItem(res, payload) {
+        history.unshift({
+          ts: res.timestamp || new Date().toLocaleTimeString('ja-JP'),
+          mode: payload.mode,
+          qr1: payload.qr1,
+          location: payload.location,
+          status: res.verify_result || (res.ok ? 'OK' : 'NG'),
+          msg: res.message || res.error || '',
+        });
+        if (history.length > 10) history.pop();
+        historyList.innerHTML = history.map(h => {
+          const isOk = h.status === 'OK';
+          const locTxt = h.location ? ' @' + h.location : '';
+          return `<div class="hist-item">
+            <div>
+              <div><strong>${escapeHtml(h.qr1)}${escapeHtml(locTxt)}</strong></div>
+              <div style="color:var(--muted);font-size:11px;">${escapeHtml(h.ts)} / ${escapeHtml(h.msg)}</div>
+            </div>
+            <span class="badge ${isOk ? 'ok' : 'ng'}">${escapeHtml(h.status)}</span>
+          </div>`;
+        }).join('');
+      }
+
+      function escapeHtml(s) {
+        return String(s || '').replace(/[&<>"']/g, m => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[m]);
+      }
+
+      function sendPayload(payload) {
+        sending = true;
+        setBanner('送信中... ' + payload.qr1, 'busy');
+
+        const onSuccess = (res) => {
+          sending = false;
+          const isOk = res && res.ok && res.verify_result === 'OK';
+          playTone(isOk ? 'ok' : 'ng');
+          setBanner((res && (res.message || res.error)) || '送信完了', isOk ? 'ok' : 'ng');
+          addHistoryItem(res || {}, payload);
+          if (currentMode === 'SHIP_VERIFY') {
+            resetTimer = setTimeout(() => {
+              resetVerifyState();
+              setBanner('次の1回目QRをスキャンしてください', '');
+            }, 2200);
+          }
+        };
+
+        const onError = (err) => {
+          sending = false;
+          playTone('ng');
+          const msg = '送信失敗：' + (err && err.message ? err.message : String(err));
+          setBanner(msg, 'ng');
+          addHistoryItem({ verify_result: 'NG', message: msg }, payload);
+        };
+
+        const rtMode = getRuntimeMode();
+        if (rtMode === 'GAS') {
+          google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onError).recordScan(payload);
+        } else if (rtMode === 'EXT_GAS') {
+          const extGasUrl = getExtGasUrl();
+          const extToken = getExtToken();
+          if (!extToken) {
+            onError(new Error('合言葉トークンが未設定です。接続設定欄に入力してください'));
+            return;
+          }
+          fetch(extGasUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(Object.assign({ action: 'scan', token: extToken }, payload)),
+            redirect: 'follow',
+          })
+            .then(async r => {
+              const txt = await r.text();
+              const trimmed = txt.trim();
+              if (trimmed.startsWith('<')) {
+                throw new Error('GASがHTMLを返しました。デプロイのアクセス権（「全員」）とURLを確認してください');
+              }
+              return JSON.parse(trimmed);
+            })
+            .then(res => {
+              if (!res || res.ok === false) {
+                throw new Error((res && res.error) || 'GAS側でエラーが発生しました');
+              }
+              onSuccess(res);
+            })
+            .catch(onError);
+        } else {
+          fetch('/api/scan', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          })
+            .then(r => r.json())
+            .then(onSuccess)
+            .catch(onError);
+        }
+      }
+
+      function flashReticle() {
+        camReticle.classList.add('flash-ok');
+        setTimeout(() => {
+          camReticle.classList.remove('flash-ok');
+        }, 280);
+      }
+
+      function handleDecodedQr(rawText, opts) {
+        const text = String(rawText || '').trim();
+        if (!text || sending) return;
+        if (chkPrefixFilter.checked && !/^(BOX:|LOC:)/i.test(text)) {
+          camDiag.textContent = '対象外QRを無視しました: ' + text.slice(0, 32);
+          return;
+        }
+        if (currentMode !== 'LOCATION' && /^LOC:/i.test(text)) {
+          camDiag.textContent = '棚QR(LOC:)を検出：出荷モードでは梱包QR(BOX:)を読んでください';
+          return;
+        }
+        const isManual = !!(opts && opts.manual);
+        const now = Date.now();
+        if (!isManual && text === lastDecodedText && (now - lastDecodedAt) < 1500) return;
+        lastDecodedText = text;
+        lastDecodedAt = now;
+
+        const op = inputOperator.value.trim();
+        const dev = detectDeviceName();
+
+        if (currentMode === 'LOCATION') {
+          if (/^LOC:/i.test(text)) {
+            const newLoc = text.replace(/^LOC:/i, '').trim();
+            inputLocation.value = newLoc;
+            document.querySelectorAll('#locChips .chip').forEach(x => {
+              x.classList.toggle('active', x.dataset.loc === newLoc);
+            });
+            flashReticle();
+            playTone('step');
+            setBanner('棚番を「' + newLoc + '」に切り替えました！続けて荷物をスキャンしてください', 'ok');
+            return;
+          }
+          const loc = inputLocation.value.trim();
+          if (!loc) {
+            playTone('ng');
+            setBanner('先に棚番（A-1 等）を選択またはLOCスキャンしてください', 'ng');
+            return;
+          }
+          flashReticle();
+          playTone('step');
+          sendPayload({ mode: 'LOCATION', qr1: text, location: loc, operator: op, device: dev });
+          return;
+        }
+
+        if (currentMode === 'SHIP_SINGLE') {
+          flashReticle();
+          playTone('step');
+          sendPayload({ mode: 'SHIP_SINGLE', qr1: text, operator: op, device: dev });
+          return;
+        }
+
+        // SHIP_VERIFY (2回照合)
+        if (!qr1) {
+          qr1 = text;
+          qr1CapturedAt = now;
+          valQr1.textContent = text;
+          boxQr1.className = 'step-box filled';
+          boxQr2.className = 'step-box active';
+          valQr2.textContent = 'スキャン待ち...';
+          flashReticle();
+          playTone('step');
+          setBanner('1回目読取完了！ 続けて2回目（梱包札）をスキャンしてください', '');
+          return;
+        }
+        if (!qr2) {
+          if (!isManual && (now - qr1CapturedAt) < 600) return;
+          qr2 = text;
+          valQr2.textContent = text;
+          boxQr2.className = 'step-box filled';
+          flashReticle();
+          sendPayload({ mode: 'SHIP_VERIFY', qr1: qr1, qr2: qr2, operator: op, device: dev });
+        }
+      }
+
+      function submitManualQr() {
+        const val = inputManualQr.value.trim();
+        if (!val) return;
+        handleDecodedQr(val, { manual: true });
+        inputManualQr.value = '';
+      }
+
+      document.getElementById('btnManualSend').addEventListener('click', submitManualQr);
+      inputManualQr.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          submitManualQr();
+        }
+      });
+
+      if (!IS_GAS && window.location.pathname !== '/scan' && !getExtGasUrl()) {
+        settingsDetails.open = true;
+        setBanner('設定欄に GAS URL と合言葉トークンを入力してください', '');
+      }
+
+      function applyZoom() {
+        const z = zoomLevels[zoomIdx];
+        btnZoom.textContent = '🔍 ' + z.toFixed(1) + 'x';
+        if (hwZoomSupported && stream) {
+          camVideo.style.transform = 'scale(1)';
+          const track = stream.getVideoTracks()[0];
+          const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+          if (caps.zoom) {
+            const target = Math.min(caps.zoom.max, Math.max(caps.zoom.min, z));
+            track.applyConstraints({ advanced: [{ zoom: target }] }).catch(() => {});
+          }
+        } else {
+          camVideo.style.transform = `scale(${z})`;
+        }
+      }
+
+      btnZoom.addEventListener('click', () => {
+        zoomIdx = (zoomIdx + 1) % zoomLevels.length;
+        applyZoom();
+      });
+
+      btnTorch.addEventListener('click', () => {
+        if (!stream) return;
+        const track = stream.getVideoTracks()[0];
+        torchOn = !torchOn;
+        track.applyConstraints({ advanced: [{ torch: torchOn }] })
+          .then(() => { btnTorch.textContent = torchOn ? '🔦 ON' : '🔦 ライト'; })
+          .catch(() => { torchOn = false; });
+      });
+
+      async function decodeFrameOnce() {
+        if (!scanning || camVideo.readyState < 2) return;
+        const vw = camVideo.videoWidth;
+        const vh = camVideo.videoHeight;
+        if (!vw || !vh) return;
+
+        // 青い枠（レティクル）内だけを object-fit:cover とズームを考慮して厳密クロップ
+        const wrapRect = camVideo.parentElement.getBoundingClientRect();
+        const retRect = camReticle.getBoundingClientRect();
+        const cw = wrapRect.width || 4;
+        const ch = wrapRect.height || 3;
+        const vidAspect = vw / vh;
+        const boxAspect = cw / ch;
+        const visW = vidAspect > boxAspect ? (vh * boxAspect) : vw;
+        const visH = vidAspect > boxAspect ? vh : (vw / boxAspect);
+        const effCssZoom = hwZoomSupported ? 1.0 : zoomLevels[zoomIdx];
+        const fracW = (retRect.width > 0 && cw > 0) ? Math.min(1, (retRect.width / cw) * 1.08) : 0.62;
+        const fracH = (retRect.height > 0 && ch > 0) ? Math.min(1, (retRect.height / ch) * 1.08) : 0.62;
+        const cropW = Math.max(120, Math.min(vw, Math.floor((visW / effCssZoom) * fracW)));
+        const cropH = Math.max(120, Math.min(vh, Math.floor((visH / effCssZoom) * fracH)));
+        const sx = Math.max(0, Math.floor((vw - cropW) / 2));
+        const sy = Math.max(0, Math.floor((vh - cropH) / 2));
+        const targetW = Math.min(cropW, 720);
+        const targetH = Math.floor(targetW * (cropH / cropW));
+
+        scanCanvas.width = targetW;
+        scanCanvas.height = targetH;
+        scanCtx.drawImage(camVideo, sx, sy, cropW, cropH, 0, 0, targetW, targetH);
+
+        if (detector) {
+          try {
+            const codes = await detector.detect(scanCanvas);
+            if (codes && codes.length > 0 && codes[0].rawValue) {
+              handleDecodedQr(codes[0].rawValue);
+              return;
+            }
+          } catch (e) {}
+        }
+
+        if (typeof window.jsQR === 'function') {
+          const imgData = scanCtx.getImageData(0, 0, targetW, targetH);
+          const code = window.jsQR(imgData.data, targetW, targetH, { inversionAttempts: 'attemptBoth' });
+          if (code && code.data) {
+            handleDecodedQr(code.data);
+          }
+        }
+      }
+
+      function scheduleScanLoop() {
+        if (!scanning) return;
+        decodeFrameOnce().finally(() => {
+          if (scanning) scanTimer = setTimeout(scheduleScanLoop, 120);
+        });
+      }
+
+      async function startCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          camDiag.textContent = 'このブラウザまたはGAS iframe制限によりカメラAPIが利用できません。「📸 写真読取」ボタン、またはC-2モードをご利用ください。';
+          return;
+        }
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+            },
+          });
+          camVideo.srcObject = stream;
+          await camVideo.play();
+          scanning = true;
+          btnToggleCam.textContent = '⏹ 停止';
+          btnToggleCam.className = 'btn danger';
+
+          const track = stream.getVideoTracks()[0];
+          const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+          const sets = track && track.getSettings ? track.getSettings() : {};
+          hwZoomSupported = !!(caps.zoom && typeof caps.zoom.max === 'number' && caps.zoom.max > caps.zoom.min);
+          if (caps.focusMode && caps.focusMode.includes('continuous')) {
+            track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+          }
+          btnTorch.disabled = !caps.torch;
+          const eng = detector ? 'BarcodeDetector + jsQR' : (typeof window.jsQR === 'function' ? 'jsQR' : 'デコーダ読込エラー');
+          camDiag.textContent = `稼働中: ${sets.width || '?'}x${sets.height || '?'} | 枠内限定 | 解析: ${eng}`;
+          applyZoom();
+          scheduleScanLoop();
+        } catch (err) {
+          camDiag.textContent = 'カメラ起動失敗（権限拒否またはGAS iframe制限）: ' + (err.message || err) + '。代替として「📸 写真読取」が使えます。';
+        }
+      }
+
+      function stopCamera() {
+        scanning = false;
+        hwZoomSupported = false;
+        camVideo.style.transform = 'scale(1)';
+        if (scanTimer) { clearTimeout(scanTimer); scanTimer = null; }
+        if (stream) {
+          stream.getTracks().forEach(t => t.stop());
+          stream = null;
+        }
+        camVideo.srcObject = null;
+        torchOn = false;
+        btnTorch.disabled = true;
+        btnTorch.textContent = '🔦 ライト';
+        btnToggleCam.textContent = '📷 開始';
+        btnToggleCam.className = 'btn ok';
+        camDiag.textContent = 'カメラ停止中';
+      }
+
+      btnToggleCam.addEventListener('click', () => {
+        if (scanning) stopCamera();
+        else startCamera();
+      });
+
+      // OSカメラ写真読取フォールバック（GAS iframeでライブ映像が制限された環境でも確実に読める）
+      fileCapture.addEventListener('change', async (ev) => {
+        const file = ev.target.files && ev.target.files[0];
+        ev.target.value = '';
+        if (!file) return;
+        const img = new Image();
+        img.onload = async () => {
+          const maxSide = 1280;
+          const ratio = Math.min(1, maxSide / Math.max(img.width, img.height));
+          scanCanvas.width = Math.floor(img.width * ratio);
+          scanCanvas.height = Math.floor(img.height * ratio);
+          scanCtx.drawImage(img, 0, 0, scanCanvas.width, scanCanvas.height);
+
+          let found = '';
+          if (detector) {
+            try {
+              const codes = await detector.detect(scanCanvas);
+              if (codes && codes.length > 0) found = codes[0].rawValue;
+            } catch (e) {}
+          }
+          if (!found && typeof window.jsQR === 'function') {
+            const imgData = scanCtx.getImageData(0, 0, scanCanvas.width, scanCanvas.height);
+            const code = window.jsQR(imgData.data, scanCanvas.width, scanCanvas.height, { inversionAttempts: 'attemptBoth' });
+            if (code) found = code.data;
+          }
+          if (found) {
+            lastDecodedText = '';
+            handleDecodedQr(found);
+          } else {
+            playTone('ng');
+            setBanner('写真からQRを検出できませんでした。近づけて撮り直してください', 'ng');
+          }
+        };
+        img.src = URL.createObjectURL(file);
+      });
+    })();
+  </script>
+</body>
+</html>
