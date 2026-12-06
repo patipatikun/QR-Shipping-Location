@@ -196,8 +196,29 @@
     .pause-btn {
       font-size: 16px;
       padding: 14px 22px;
+      white-space: nowrap;
       box-shadow: 0 4px 16px rgba(22, 163, 74, 0.45);
     }
+    .cam-result-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 16px;
+      text-align: center;
+      color: #ffffff;
+      cursor: pointer;
+    }
+    .cam-result-overlay.ok { background: rgba(22, 163, 74, 0.92); }
+    .cam-result-overlay.ng { background: rgba(220, 38, 38, 0.94); }
+    .cam-result-overlay.busy { background: rgba(29, 78, 216, 0.86); }
+    .res-icon { font-size: 46px; line-height: 1; }
+    .res-title { font-size: 26px; font-weight: 900; letter-spacing: .04em; }
+    .res-sub { font-size: 13px; font-weight: 700; opacity: 0.95; word-break: break-all; }
     .cam-controls {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -241,14 +262,18 @@
     .step-label { font-size: 11px; color: var(--muted); font-weight: 700; }
     .step-val { font-size: 14px; font-weight: 800; word-break: break-all; margin-top: 4px; }
     .result-banner {
+      position: sticky;
+      top: 6px;
+      z-index: 20;
       border-radius: 12px;
-      padding: 16px 14px;
+      padding: 12px 12px;
       text-align: center;
-      font-size: 18px;
+      font-size: 16px;
       font-weight: 800;
       border: 1px solid var(--border);
       background: #0f172a;
       margin-bottom: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
       transition: background 0.2s;
     }
     .result-banner.ok { background: var(--ok); border-color: #4ade80; color: #fff; }
@@ -342,7 +367,12 @@
         <div id="camReticle" class="reticle"></div>
         <div id="camPauseOverlay" class="cam-pause-overlay" style="display:none;">
           <div id="camPauseMsg" class="pause-msg">1回目読取完了！<br>梱包札へ向けてタップしてください</div>
-          <button id="btnResumeScan" class="btn ok pause-btn" type="button">▶ 2回目（梱包札）をスキャン</button>
+          <button id="btnResumeScan" class="btn ok pause-btn" type="button">▶ 2回目をスキャン</button>
+        </div>
+        <div id="camResultOverlay" class="cam-result-overlay" style="display:none;">
+          <div id="camResultIcon" class="res-icon"></div>
+          <div id="camResultTitle" class="res-title"></div>
+          <div id="camResultSub" class="res-sub"></div>
         </div>
       </div>
 
@@ -422,6 +452,10 @@
       const camReticle = document.getElementById('camReticle');
       const camPauseOverlay = document.getElementById('camPauseOverlay');
       const btnResumeScan = document.getElementById('btnResumeScan');
+      const camResultOverlay = document.getElementById('camResultOverlay');
+      const camResultIcon = document.getElementById('camResultIcon');
+      const camResultTitle = document.getElementById('camResultTitle');
+      const camResultSub = document.getElementById('camResultSub');
       const scanCanvas = document.getElementById('scanCanvas');
       const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
       const camDiag = document.getElementById('camDiag');
@@ -530,6 +564,7 @@
       let qr1CapturedAt = 0;
       let hwZoomSupported = false;
       let verifyPaused = false;
+      let resultOverlayTimer = null;
       let stream = null;
       let scanning = false;
       let scanTimer = null;
@@ -591,6 +626,34 @@
         resultBanner.className = 'result-banner' + (cls ? ' ' + cls : '');
       }
 
+      function hideCamResult() {
+        if (resultOverlayTimer) {
+          clearTimeout(resultOverlayTimer);
+          resultOverlayTimer = null;
+        }
+        camResultOverlay.style.display = 'none';
+      }
+
+      function showCamResult(type, title, sub, autoHideMs) {
+        if (resultOverlayTimer) {
+          clearTimeout(resultOverlayTimer);
+          resultOverlayTimer = null;
+        }
+        camResultIcon.textContent = type === 'ok' ? '⭕' : (type === 'ng' ? '❌' : '⏳');
+        camResultTitle.textContent = title || '';
+        camResultSub.textContent = sub || '';
+        camResultOverlay.className = 'cam-result-overlay ' + type;
+        camResultOverlay.style.display = 'flex';
+        if (autoHideMs && autoHideMs > 0) {
+          resultOverlayTimer = setTimeout(() => {
+            camResultOverlay.style.display = 'none';
+            resultOverlayTimer = null;
+          }, autoHideMs);
+        }
+      }
+
+      camResultOverlay.addEventListener('click', hideCamResult);
+
       function setMode(mode) {
         currentMode = mode;
         document.querySelectorAll('.tab-btn').forEach(b => {
@@ -598,6 +661,7 @@
         });
         panelVerify.style.display = (mode === 'SHIP_VERIFY') ? 'block' : 'none';
         panelLocation.style.display = (mode === 'LOCATION') ? 'block' : 'none';
+        hideCamResult();
         resetVerifyState();
         if (mode === 'LOCATION') {
           setBanner('棚番「' + (inputLocation.value || '未設定') + '」へ格納する荷物をスキャンしてください', '');
@@ -648,6 +712,7 @@
       });
 
       document.getElementById('btnResetVerify').addEventListener('click', () => {
+        hideCamResult();
         resetVerifyState();
         setBanner('1回目：パッキングリストのQRをスキャンしてください', '');
       });
@@ -695,12 +760,22 @@
       function sendPayload(payload) {
         sending = true;
         setBanner('送信中... ' + payload.qr1, 'busy');
+        showCamResult('busy', '送信中...', payload.qr1, 0);
 
         const onSuccess = (res) => {
           sending = false;
           const isOk = res && res.ok && res.verify_result === 'OK';
           playTone(isOk ? 'ok' : 'ng');
-          setBanner((res && (res.message || res.error)) || '送信完了', isOk ? 'ok' : 'ng');
+          const msg = (res && (res.message || res.error)) || '送信完了';
+          setBanner(msg, isOk ? 'ok' : 'ng');
+          if (isOk) {
+            const okTitle = payload.mode === 'LOCATION'
+              ? '棚登録 OK!'
+              : (payload.mode === 'SHIP_SINGLE' ? '出荷登録 OK!' : '照合 OK!');
+            showCamResult('ok', okTitle, msg, 2200);
+          } else {
+            showCamResult('ng', '照合 NG!', msg || 'QRコードが一致しません', 2600);
+          }
           addHistoryItem(res || {}, payload);
           if (currentMode === 'SHIP_VERIFY') {
             resetTimer = setTimeout(() => {
@@ -715,6 +790,7 @@
           playTone('ng');
           const msg = '送信失敗：' + (err && err.message ? err.message : String(err));
           setBanner(msg, 'ng');
+          showCamResult('ng', '送信エラー', msg, 2800);
           addHistoryItem({ verify_result: 'NG', message: msg }, payload);
         };
 
