@@ -173,6 +173,31 @@
       border-color: #4ade80;
       box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.35), 0 0 18px rgba(74, 222, 128, 0.9);
     }
+    .cam-pause-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.72);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 16px;
+      text-align: center;
+      z-index: 5;
+      cursor: pointer;
+    }
+    .pause-msg {
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1.5;
+    }
+    .pause-btn {
+      font-size: 16px;
+      padding: 14px 22px;
+      box-shadow: 0 4px 16px rgba(22, 163, 74, 0.45);
+    }
     .cam-controls {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -315,6 +340,10 @@
       <div class="cam-wrap">
         <video id="camVideo" playsinline autoplay muted></video>
         <div id="camReticle" class="reticle"></div>
+        <div id="camPauseOverlay" class="cam-pause-overlay" style="display:none;">
+          <div id="camPauseMsg" class="pause-msg">1回目読取完了！<br>梱包札へ向けてタップしてください</div>
+          <button id="btnResumeScan" class="btn ok pause-btn" type="button">▶ 2回目（梱包札）をスキャン</button>
+        </div>
       </div>
 
       <div class="cam-controls">
@@ -391,6 +420,8 @@
       const historyList = document.getElementById('historyList');
       const camVideo = document.getElementById('camVideo');
       const camReticle = document.getElementById('camReticle');
+      const camPauseOverlay = document.getElementById('camPauseOverlay');
+      const btnResumeScan = document.getElementById('btnResumeScan');
       const scanCanvas = document.getElementById('scanCanvas');
       const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
       const camDiag = document.getElementById('camDiag');
@@ -498,6 +529,7 @@
       let qr2 = '';
       let qr1CapturedAt = 0;
       let hwZoomSupported = false;
+      let verifyPaused = false;
       let stream = null;
       let scanning = false;
       let scanTimer = null;
@@ -576,12 +608,35 @@
         }
       }
 
+      function setVerifyPaused(paused) {
+        verifyPaused = !!paused;
+        camPauseOverlay.style.display = verifyPaused ? 'flex' : 'none';
+      }
+
+      function resumeVerifySecondScan() {
+        if (!verifyPaused) return;
+        setVerifyPaused(false);
+        lastDecodedText = '';
+        qr1CapturedAt = 0;
+        setBanner('2回目スキャン中：梱包札のQRを青い枠に合わせてください', '');
+        if (!scanning) {
+          startCamera();
+        }
+      }
+
+      camPauseOverlay.addEventListener('click', resumeVerifySecondScan);
+      btnResumeScan.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        resumeVerifySecondScan();
+      });
+
       function resetVerifyState() {
         if (resetTimer) { clearTimeout(resetTimer); resetTimer = null; }
         qr1 = '';
         qr2 = '';
         qr1CapturedAt = 0;
         lastDecodedText = '';
+        setVerifyPaused(false);
         valQr1.textContent = '未スキャン';
         valQr2.textContent = '待機中';
         boxQr1.className = 'step-box active';
@@ -774,11 +829,17 @@
           valQr2.textContent = 'スキャン待ち...';
           flashReticle();
           playTone('step');
-          setBanner('1回目読取完了！ 続けて2回目（梱包札）をスキャンしてください', '');
+          if (!isManual) {
+            setVerifyPaused(true);
+            setBanner('1回目読取完了！ 梱包札へ移動して画面をタップしてください', '');
+          } else {
+            setBanner('1回目読取完了！ 続けて2回目（梱包札）をスキャンしてください', '');
+          }
           return;
         }
         if (!qr2) {
           if (!isManual && (now - qr1CapturedAt) < 600) return;
+          setVerifyPaused(false);
           qr2 = text;
           valQr2.textContent = text;
           boxQr2.className = 'step-box filled';
@@ -838,7 +899,7 @@
       });
 
       async function decodeFrameOnce() {
-        if (!scanning || camVideo.readyState < 2) return;
+        if (!scanning || verifyPaused || sending || camVideo.readyState < 2) return;
         const vw = camVideo.videoWidth;
         const vh = camVideo.videoHeight;
         if (!vw || !vh) return;
@@ -932,6 +993,7 @@
       function stopCamera() {
         scanning = false;
         hwZoomSupported = false;
+        setVerifyPaused(false);
         camVideo.style.transform = 'scale(1)';
         if (scanTimer) { clearTimeout(scanTimer); scanTimer = null; }
         if (stream) {
@@ -978,8 +1040,9 @@
             if (code) found = code.data;
           }
           if (found) {
+            if (verifyPaused) setVerifyPaused(false);
             lastDecodedText = '';
-            handleDecodedQr(found);
+            handleDecodedQr(found, { manual: true });
           } else {
             playTone('ng');
             setBanner('写真からQRを検出できませんでした。近づけて撮り直してください', 'ng');
